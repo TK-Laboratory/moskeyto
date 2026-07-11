@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<!--
+Moskeyto - モスキート音を奏でるタイピングゲーム
+ChangeLog
+- 2026-07-11 (v1.0.0) ・初版公開
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Moskeyto</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- 蚊は position:fixed の演出要素。リザルト画面でも落下演出を見せるため画面 div の外に置く(表示制御は JS 側) -->
+<div id="mosquitoes"></div>
+
+<div id="screen-start" class="screen active">
+  <h1>Mos<span class="logo-key">key</span>to</h1>
+  <p class="desc">
+    言葉を紡いで、<ruby>モスキート音<rt>むしのね</rt></ruby>を奏でましょう<br>
+    正確に打鍵すると、より<span class="accent">"高く"</span>羽ばたけるようになります<br>
+    <br>
+    目指すは可聴域の果て、<strong>20000Hz</strong>――
+  </p>
+  <div class="howto">
+    <button id="btn-start" type="button">スタート <kbd>Space</kbd></button>
+    <button id="btn-ranking" type="button">ランキング表示 <kbd>R</kbd></button>
+  </div>
+  <p class="warn">⚠ 音が鳴り続けるゲームです。開始前に音量を控えめに調整してください。</p>
+  <p class="mute-wrap">
+    <button class="mute" type="button"></button>
+    <button id="vol-small" class="vol" type="button" data-vol="small">小</button>
+    <button id="vol-medium" class="vol" type="button" data-vol="medium">中</button>
+    <button id="vol-large" class="vol" type="button" data-vol="large">大</button>
+  </p>
+</div>
+
+<div id="screen-play" class="screen">
+  <div class="status">
+    <div class="freq"><span id="freq">440</span> <small>Hz</small></div>
+    <div class="level" id="level-wrap">飛翔力 <span id="level">1</span><span class="gain">（+<span id="gain">1</span> Hz/打）</span><div class="lvmeter"><div id="lv-bar-neg"></div><div id="lv-bar-pos"></div></div></div>
+    <div class="combo"><span id="combo">0</span> コンボ</div>
+  </div>
+  <div class="progress"><div id="progress-bar"></div></div>
+  <div id="kanji"></div>
+  <div id="kana"></div>
+  <div id="romaji"></div>
+  <p class="hint"><button class="mute" type="button"></button><button id="btn-quit-play" type="button">開始画面に戻る <kbd>Esc</kbd></button></p>
+</div>
+
+<div id="screen-result" class="screen">
+  <h2 id="result-title"></h2>
+  <!-- 称号は表の先頭行として他項目とレイアウトを揃える(文字は金色 2.6rem 太字) -->
+  <table class="result-table">
+    <tr class="rank-row"><th>称号</th><td id="r-rank"></td></tr>
+    <tr><th>プレイ時間</th><td id="r-time"></td></tr>
+    <tr><th>正打鍵数</th><td id="r-correct"></td></tr>
+    <tr><th>ミス数</th><td id="r-miss"></td></tr>
+    <tr><th>正確率</th><td id="r-acc"></td></tr>
+    <tr><th>最大コンボ</th><td id="r-maxcombo"></td></tr>
+    <tr><th>到達周波数</th><td id="r-freq"></td></tr>
+  </table>
+  <!-- ランキング表はモーダル(開始画面と共通)で表示する。ここは登録の状態表示のみ -->
+  <p id="ranking-status"></p>
+  <div id="result-buttons">
+    <button id="tweet" type="button">結果をツイート <kbd>X</kbd></button>
+    <span id="register-late-wrap" style="display: none"><button id="register-late" type="button">ランキング登録 <kbd>R</kbd></button></span>
+    <button id="btn-ranking-result" type="button">ランキング表示 <kbd>R</kbd></button>
+  </div>
+  <p class="hint"><button id="btn-quit-result" type="button">開始画面に戻る <kbd>Esc</kbd></button></p>
+</div>
+
+<div id="finish-overlay" class="overlay" style="display: none">
+  <div class="finish">FINISH!</div>
+</div>
+
+<div id="ranking-dialog" class="overlay" style="display: none">
+  <div class="dialog">
+    <h3 class="dialog-heading">ランキング</h3>
+    <p id="rd-status"></p>
+    <!-- 項目名はスクロール要素の外の別テーブル:スクロールしても固定 -->
+    <table id="rd-head"></table>
+    <div id="rd-scroll"><table id="rd-table"></table></div>
+    <p id="rd-you"></p>
+    <div class="dialog-buttons">
+      <button id="rd-close" type="button">閉じる <kbd>Esc</kbd></button>
+    </div>
+  </div>
+</div>
+
+<div id="name-dialog" class="overlay" style="display: none">
+  <div class="dialog">
+    <!-- 見出しは表示時に JS が設定する:1位ランクインなら「新記録樹立！」、それ以外は「自己新記録樹立！」 -->
+    <p class="dialog-title">自己新記録樹立！</p>
+    <p class="dialog-msg">ランキングに登録する名前を入力してください(12文字まで)</p>
+    <input id="name-input" type="text" maxlength="12" autocomplete="off">
+    <div class="dialog-buttons">
+      <button id="name-ok" type="button">登録する <kbd>Enter</kbd></button>
+      <button id="name-skip" type="button">登録しない <kbd>Esc</kbd></button>
+    </div>
+  </div>
+</div>
+
+<!-- フッター。プライバシーポリシーはフッター内のバージョン表示の上に、リンク風のトグルで配置。
+     モーダル(ランキング・名前入力)表示中はフッターごと隠す(body.modal-open) -->
+<footer>
+  制作者：TK Lab.（<a href="https://x.com/TK_Lab_" target="_blank" rel="noopener noreferrer">@TK_Lab_</a>）<br>
+  ご質問・ご要望はTwitter(現𝕏)までご連絡ください。<br>
+  プレイ動画やスクリーンショットの投稿・配信は自由です。<br>
+  <div id="privacy-container">
+    <button id="privacy-toggle" type="button">Privacy Policy (P)</button>
+    <div id="privacy-content">
+      <p>「Moskeyto」は、匿名でプレイ可能です。<br>
+      ランキング登録時はブラウザ固有の匿名ID（個人を特定できない一時的なID）を使用し、メールアドレスや個人情報は一切収集しません。<br>
+      登録データ（表示名・タイム・最大コンボ・正確率・正打鍵数・ミス数・登録日時）はランキング表示のみに使用し、第三者に提供することはありません。<br>
+      データはFirebase（Google LLC）で管理されており、Googleのプライバシーポリシーが適用されます。<br>
+      ブラウザのキャッシュクリア等で匿名IDが変わる場合、過去記録が引き継がれない可能性があります。</p>
+    </div>
+  </div>
+  <span id="version"></span>
+</footer>
+
+<script src="js/items.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
