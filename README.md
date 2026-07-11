@@ -2,7 +2,7 @@
 
 モスキート音を奏でるタイピングゲーム。
 
-**▶ プレイする: https://tk-laboratory.github.io/moskeyto/**
+**▶ プレイする: https://tk-laboratory.github.io/Moskeyto/**
 
 ## 遊び方
 
