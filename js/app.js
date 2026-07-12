@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_VERSION = 'v1.0.0'; // リリースごとに ChangeLog と合わせて更新すること
+const APP_VERSION = 'v1.0.1'; // リリースごとに ChangeLog と合わせて更新すること
 const START_FREQ = 440;
 const MAX_FREQ = 20000;
 // 音量は開始画面で 大/中/小 から選べる。既定の「中」は VOLUME=0.04、小/大は中の ×0.5/×2
@@ -1115,7 +1115,8 @@ async function handleRanking(entry) {
     const myRef = fs.doc(db, 'ranking', uid);
     const mySnap = await fs.getDoc(myRef);
     const old = mySnap.exists() ? mySnap.data() : null;
-    if (!old || compareEntries(entry, old) <= 0) {
+    // 登録済み記録と同点(秒・コンボ・正確率が全て同じ)は更新扱いにせずダイアログを出さない(v1.0.1 で修正)
+    if (!old || compareEntries(entry, old) < 0) {
       let def = old && old.name;
       try { def = def || localStorage.getItem(NAME_STORE_KEY) || ''; } catch (e) {}
       // 1位にランクインするかを FINISH! 表示中にあらかじめ確認し、ダイアログの見出しを
