@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_VERSION = 'v1.0.1'; // リリースごとに ChangeLog と合わせて更新すること
+const APP_VERSION = 'v1.1.0'; // リリースごとに ChangeLog と合わせて更新すること
 const START_FREQ = 440;
 const MAX_FREQ = 20000;
 // 音量は開始画面で 大/中/小 から選べる。既定の「中」は VOLUME=0.04、小/大は中の ×0.5/×2
@@ -932,8 +932,70 @@ let dialogOpen = false;
 // バグがあるため、キー処理を document 側に一元化している)
 let dialogKeys = null; // { ok, skip, skipBtn }
 
+// ---- ローカルランキング(file:// 実行時のデバッグ用)----
+// file:// では App Check を通らずオンラインランキングを利用できないため、fbInit の戻り値
+// (fs/db/uid)と同じ形の localStorage 実装に差し替え、登録〜表示の全経路を通信なしで
+// 疑似的に動かせるようにする。データはこのブラウザの localStorage にのみ保存される。
+// 本番(https 配信)・localhost の挙動には影響しない
+const IS_LOCAL_RANKING = location.protocol === 'file:';
+const LOCAL_RANKING_STORE_KEY = 'moskeyto-local-ranking';
+const LOCAL_UID_STORE_KEY = 'moskeyto-local-uid';
+
+function localRankingInit() {
+  // uid を localStorage に固定し、自己ベスト判定・「あなた」行をオンラインと同様に再現する
+  let uid = localStorage.getItem(LOCAL_UID_STORE_KEY);
+  if (!uid) {
+    uid = 'local-' + crypto.randomUUID();
+    localStorage.setItem(LOCAL_UID_STORE_KEY, uid);
+  }
+  // 保存形式:{ uid: { name, timeMs, maxCombo, accuracyPm, correctCount, missCount, updatedAt(エポックms) } }
+  const load = () => {
+    try { return JSON.parse(localStorage.getItem(LOCAL_RANKING_STORE_KEY)) || {}; }
+    catch (e) { return {}; } // 手編集などで壊れた JSON は空として扱う(デバッグ用途のため復旧しない)
+  };
+  const SERVER_TS = { local: 'serverTimestamp' }; // serverTimestamp の代替(setDoc が現在時刻に置換)
+  const toData = (rec) => Object.assign({}, rec, {
+    updatedAt: { toDate: () => new Date(rec.updatedAt) }, // fmtDateTime が toDate() を呼ぶ
+  });
+  const fsLocal = {
+    doc: (db, col, id) => id,
+    getDoc: async (id) => {
+      const rec = load()[id];
+      return { exists: () => rec !== undefined, data: () => toData(rec) };
+    },
+    setDoc: async (id, data) => {
+      const all = load();
+      const rec = {};
+      for (const k of Object.keys(data)) rec[k] = data[k] === SERVER_TS ? Date.now() : data[k];
+      all[id] = rec;
+      localStorage.setItem(LOCAL_RANKING_STORE_KEY, JSON.stringify(all));
+    },
+    serverTimestamp: () => SERVER_TS,
+    // クエリは「timeMs 昇順 → maxCombo 降順 → accuracyPm 降順 → limit 件」の1種類しか
+    // ないため、query は limit 値だけを取り出して getDocs へ渡す
+    collection: () => null,
+    orderBy: () => null,
+    limit: (n) => ({ localLimit: n }),
+    query: (...args) => args.reduce((n, a) => (a && a.localLimit) || n, RANKING_FETCH_LIMIT),
+    getDocs: async (limitN) => {
+      const all = load();
+      const docs = Object.keys(all).map((id) => ({ id, data: () => toData(all[id]) }));
+      docs.sort((a, b) => {
+        const x = a.data(); const y = b.data();
+        return (x.timeMs - y.timeMs) || (y.maxCombo - x.maxCombo) || (y.accuracyPm - x.accuracyPm);
+      });
+      return { docs: docs.slice(0, limitN) };
+    },
+  };
+  return { fs: fsLocal, db: null, uid };
+}
+
 async function fbInit() {
   if (fbCache) return fbCache;
+  if (IS_LOCAL_RANKING) {
+    fbCache = localRankingInit();
+    return fbCache;
+  }
   const [appM, authM, fsM] = await Promise.all([
     import(SDK_BASE + 'firebase-app.js'),
     import(SDK_BASE + 'firebase-auth.js'),
@@ -1261,7 +1323,9 @@ function alignRankingHeader() {
 window.addEventListener('resize', () => { if (rankingDialogOpen) alignRankingHeader(); });
 
 function renderRanking(docs, uid, statusEl, tableEl, youEl) {
-  statusEl.textContent = docs.length === 0 ? 'まだ記録がありません' : '';
+  // ローカルランキング(file:// デバッグ用)では、オンラインの記録でないことが分かる表示を出す
+  statusEl.textContent = docs.length === 0 ? 'まだ記録がありません'
+    : (IS_LOCAL_RANKING ? 'ローカルランキング（デバッグ用）' : '');
   tableEl.innerHTML = '';
   // 項目名はスクロール要素の外の別テーブルに描画する
   // (記録が1件もないときはヘッダーも出さない)
