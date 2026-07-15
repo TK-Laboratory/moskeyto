@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_VERSION = 'v1.1.0'; // リリースごとに ChangeLog と合わせて更新すること
+const APP_VERSION = 'v1.1.1'; // リリースごとに ChangeLog と合わせて更新すること
 const START_FREQ = 440;
 const MAX_FREQ = 20000;
 // 音量は開始画面で 大/中/小 から選べる。既定の「中」は VOLUME=0.04、小/大は中の ×0.5/×2
@@ -773,8 +773,9 @@ document.addEventListener('keydown', (e) => {
   if (finishing) return;  // クリア演出中(FINISH!〜リザルト遷移前)もキー操作を受け付けない
 
   if (rankingDialogOpen) {
-    // ランキングモーダル表示中(開始画面・リザルト共通):Esc / R で閉じる。他のキーは無効(Space で開始しない)
-    if (e.key === 'Escape' || e.key === 'r' || e.key === 'R') {
+    // ランキングモーダル表示中(開始画面・リザルト共通):Esc / 閉じるボタンで閉じる。
+    // 他のキーは無効(Space で開始しない。R で閉じるのは要求外だったため v1.1.1 で削除)
+    if (e.key === 'Escape') {
       e.preventDefault();
       closeRankingDialog();
     }
